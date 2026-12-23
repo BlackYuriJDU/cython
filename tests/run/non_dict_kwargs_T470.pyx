@@ -1,5 +1,6 @@
 # mode: run
 # ticket: t470
+# tag: gh8264
 
 
 def func(**kwargs):
@@ -53,3 +54,23 @@ def call_sub_dict_test_kw():
     True
     """
     return func(b=5, **SubDict())
+
+
+class MultiMapping(NonDict):
+    # Like multidict.MultiDict: items() returns every value of a key.
+    def items(self):
+        return [('a', 7), ('a', 8)]
+
+def call_multi_mapping_test():
+    """
+    >>> call_multi_mapping_test()
+    True
+    """
+    return func(**MultiMapping())
+
+def call_multi_mapping_test_kw():
+    """
+    >>> call_multi_mapping_test_kw()
+    True
+    """
+    return func(b=5, **MultiMapping())

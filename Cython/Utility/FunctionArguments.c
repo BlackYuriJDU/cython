@@ -776,8 +776,8 @@ static int __Pyx_MergeKeywords(PyObject *kwdict, PyObject *source_mapping); /*pr
 
 //////////////////// MergeKeywords ////////////////////
 //@requires: RaiseDoubleKeywords
-//@requires: Optimize.c::dict_iter
 //@requires: ObjectHandling.c::OwnedDictNext
+//@requires: ObjectHandling.c::PyObjectCallOneArg
 //@requires: Synchronization.c::CriticalSections
 //@requires: Builtins.c::PyFrozenDict
 
@@ -844,61 +844,14 @@ static int __Pyx_MergeKeywords_dict(PyObject *kwdict, PyObject *source_dict) {
 }
 
 static int __Pyx_MergeKeywords_any(PyObject *kwdict, PyObject *source_mapping) {
-    PyObject *iter, *key = NULL, *value = NULL;
-    int source_is_dict, result;
-    Py_ssize_t orig_length, ppos = 0;
-
-    iter = __Pyx_dict_iterator(source_mapping, 0, PYIDENT("items"), &orig_length, &source_is_dict);
-    if (unlikely(!iter)) {
-        // slow fallback: try converting to dict, then iterate
-        PyObject *args;
-        if (unlikely(!PyErr_ExceptionMatches(PyExc_AttributeError))) goto bad;
-        PyErr_Clear();
-        args = PyTuple_Pack(1, source_mapping);
-        if (likely(args)) {
-            PyObject *fallback = PyObject_Call((PyObject*)&PyDict_Type, args, NULL);
-            Py_DECREF(args);
-            if (likely(fallback)) {
-                result = __Pyx_MergeKeywords_dict(kwdict, fallback);
-                Py_DECREF(fallback);
-                return result;
-            }
-        }
-        goto bad;
-    }
-
-    while (1) {
-        result = __Pyx_dict_iter_next(iter, orig_length, &ppos, &key, &value, NULL, source_is_dict);
-        if (unlikely(result < 0)) goto bad;
-        if (!result) break;
-
-    #if PY_VERSION_HEX >= 0x030d0000 && !CYTHON_COMPILING_IN_LIMITED_API
-        {
-            int inserted = PyDict_SetDefaultRef(kwdict, key, value, NULL);
-            if (unlikely(inserted != 0)) {
-                if (inserted == 1) __Pyx_RaiseDoubleKeywordsError("function", key);
-                result = -1;
-            }
-        }
-    #else
-        if (unlikely(PyDict_Contains(kwdict, key))) {
-            __Pyx_RaiseDoubleKeywordsError("function", key);
-            result = -1;
-        } else {
-            result = PyDict_SetItem(kwdict, key, value);
-        }
-    #endif
-
-        Py_DECREF(key);
-        Py_DECREF(value);
-        if (unlikely(result < 0)) goto bad;
-    }
-    Py_XDECREF(iter);
-    return 0;
-
-bad:
-    Py_XDECREF(iter);
-    return -1;
+    // Let dict() read the mapping through keys() and __getitem__(), as CPython does.
+    // items() can differ, e.g. a multi-dict returns the same key more than once.
+    int result;
+    PyObject *source_dict = __Pyx_PyObject_CallOneArg((PyObject*)&PyDict_Type, source_mapping);
+    if (unlikely(!source_dict)) return -1;
+    result = __Pyx_MergeKeywords_dict(kwdict, source_dict);
+    Py_DECREF(source_dict);
+    return result;
 }
 
 static CYTHON_INLINE int __Pyx_MergeKeywords(PyObject *kwdict, PyObject *source_mapping) {
