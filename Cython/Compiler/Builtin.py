@@ -344,7 +344,7 @@ builtin_function_table = [
 
     # This is conditionally looked up based on a compiler directive.
     BuiltinFunction('__Pyx_Globals',    "",     "O",     "__Pyx_Globals",
-                    utility_code=globals_utility_code),
+                    py_equiv='globals', utility_code=globals_utility_code),
 ]
 
 
